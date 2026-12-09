@@ -814,7 +814,10 @@ namespace AgriAI.Web.Services
                 resetLink
             );
 
-            return await SendEmailAsync(toEmail, "🔐 AgriAI - Reset Your Account Password", html, sb.ToString());
+            var sent = await SendEmailAsync(toEmail, "🔐 AgriAI - Reset Your Account Password", html, sb.ToString());
+            return sent
+                ? (true, "email_pwdreset_" + Guid.NewGuid().ToString("N")[..8], string.Empty)
+                : (false, string.Empty, "Failed to send password reset email.");
         }
     }
 }
