@@ -101,7 +101,7 @@ namespace AgriAI.Web.ViewModels
         [Display(Name = "Email Address")]
         public string Email { get; set; } = string.Empty;
 
-        [Display(Name = "Phone Number (WhatsApp)")]
+        [Display(Name = "Phone Number")]
         [Phone]
         public string? PhoneNumber { get; set; }
 

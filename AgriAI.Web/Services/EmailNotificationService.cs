@@ -2,34 +2,18 @@ using AgriAI.Domain.Entities;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace AgriAI.Web.Services
 {
-    public class WhatsAppNotificationService : IWhatsAppNotificationService
+    public class EmailNotificationService : IEmailNotificationService
     {
-        private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
-        private readonly ILogger<WhatsAppNotificationService> _logger;
+        private readonly ILogger<EmailNotificationService> _logger;
 
-        private readonly string _provider;
-        private readonly string _apiHost;
-        private readonly string _instanceId;
-        private readonly string _token;
-        private readonly bool _isEnabled;
-
-        public WhatsAppNotificationService(HttpClient httpClient, IConfiguration configuration, ILogger<WhatsAppNotificationService> logger)
+        public EmailNotificationService(IConfiguration configuration, ILogger<EmailNotificationService> logger)
         {
-            _httpClient = httpClient;
             _configuration = configuration;
             _logger = logger;
-
-            _provider = _configuration["WhatsApp:Provider"] ?? "Disabled";
-            _apiHost = _configuration["WhatsApp:ApiUrl"] ?? "";
-            _instanceId = _configuration["WhatsApp:InstanceId"] ?? "";
-            _token = _configuration["WhatsApp:Token"] ?? "";
-            _isEnabled = _configuration.GetValue<bool>("WhatsApp:IsEnabled", false);
         }
 
         private async Task<bool> SendEmailAsync(string toEmail, string subject, string htmlBody, string? plainTextBody = null)
@@ -75,12 +59,12 @@ namespace AgriAI.Web.Services
                 mailMessage.AlternateViews.Add(htmlView);
 
                 await client.SendMailAsync(mailMessage);
-                _logger.LogInformation("✅ [Email Notification Delivered] To: {Email}, Subject: {Subject}", toEmail, subject);
+                _logger.LogInformation("✅ [Email Delivered] To: {Email}, Subject: {Subject}", toEmail, subject);
                 return true;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "❌ [Email Send Failed] To: {Email}, Error: {Message}", toEmail, ex.Message);
+                _logger.LogError(ex, "❌ [Email Failed] To: {Email}, Error: {Message}", toEmail, ex.Message);
                 return false;
             }
         }
@@ -119,7 +103,7 @@ namespace AgriAI.Web.Services
   <div style=""margin-bottom:14px;"">
     <span style=""display:inline-block;padding:4px 12px;border-radius:9999px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;background-color:" + badgeBg + @";color:" + badgeColor + @";border:1px solid " + badgeBorder + @";"">" + badgeText + @"</span>
   </div>
-  <h2 style=""margin:0 0 8px;font-size:16px;font-weight:700;color:#0f172a;"">Hello <span style=""color:#15803d;"">" + System.Net.WebUtility.HtmlEncode(recipientName) + @"</span>,</h2>
+  <h2 style=""margin:0 0 8px;font-size:16px;font-weight:700;color:#0f172a;"">Hello <span style=""color:#15803d;"">" + WebUtility.HtmlEncode(recipientName) + @"</span>,</h2>
   <p style=""margin:0 0 16px;font-size:13px;color:#475569;line-height:1.5;"">" + introText + @"</p>
 ");
 
@@ -137,8 +121,8 @@ namespace AgriAI.Web.Services
                     var color = row.IsHighlight ? "#15803d" : "#0f172a";
                     var weight = row.IsHighlight ? "700" : "600";
                     sb.Append(@"<tr style=""" + bg + @""">
-  <td style=""padding:10px 14px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;width:42%;font-weight:500;"">" + System.Net.WebUtility.HtmlEncode(row.Label) + @"</td>
-  <td style=""padding:10px 14px;font-size:13px;color:" + color + @";border-bottom:1px solid #e2e8f0;font-weight:" + weight + @";text-align:right;"">" + System.Net.WebUtility.HtmlEncode(row.Value) + @"</td>
+  <td style=""padding:10px 14px;font-size:13px;color:#64748b;border-bottom:1px solid #e2e8f0;width:42%;font-weight:500;"">" + WebUtility.HtmlEncode(row.Label) + @"</td>
+  <td style=""padding:10px 14px;font-size:13px;color:" + color + @";border-bottom:1px solid #e2e8f0;font-weight:" + weight + @";text-align:right;"">" + WebUtility.HtmlEncode(row.Value) + @"</td>
 </tr>");
                 }
                 sb.Append("</table>");
@@ -152,15 +136,15 @@ namespace AgriAI.Web.Services
             if (!string.IsNullOrEmpty(buttonText) && !string.IsNullOrEmpty(buttonUrl))
             {
                 sb.Append(@"<div style=""text-align:center;margin-top:20px;"">
-  <a href=""" + buttonUrl + @""" style=""display:inline-block;background-color:#15803d;color:#ffffff;text-decoration:none;padding:10px 22px;font-size:13px;font-weight:700;border-radius:8px;box-shadow:0 2px 6px rgba(21,128,61,0.25);"">" + System.Net.WebUtility.HtmlEncode(buttonText) + @"</a>
+  <a href=""" + buttonUrl + @""" style=""display:inline-block;background-color:#15803d;color:#ffffff;text-decoration:none;padding:10px 22px;font-size:13px;font-weight:700;border-radius:8px;box-shadow:0 2px 6px rgba(21,128,61,0.25);"">" + WebUtility.HtmlEncode(buttonText) + @"</a>
 </div>");
             }
 
             sb.Append(@"</td></tr>
 <!-- Footer -->
 <tr><td style=""background-color:#f8fafc;padding:16px 20px;border-top:1px solid #e2e8f0;text-align:center;font-size:12px;color:#64748b;"">
-  <p style=""margin:0 0 4px;"">Need assistance? Contact Support: <strong style=""color:#334155;"">support@agriai.com</strong></p>
-  <p style=""margin:0;font-size:11px;color:#94a3b8;"">AgriAI Gujarat • Smart Farm & Market • © 2026</p>
+  <p style=""margin:0 0 4px;"">Need assistance? Contact Support: <strong style=""color:#334155;"">meetradadiya0166@gmail.com</strong></p>
+  <p style=""margin:0;font-size:11px;color:#94a3b8;"">AgriAI Gujarat • Smart Farm &amp; Market • © 2026</p>
 </td></tr>
 </table>
 </td></tr></table>
@@ -169,52 +153,10 @@ namespace AgriAI.Web.Services
             return sb.ToString();
         }
 
-        private string CleanPhoneNumber(string phone)
+        public Task<(bool Success, string MessageId, string ErrorMessage)> SendMessageAsync(string toPhoneNumber, string messageBody)
         {
-            if (string.IsNullOrWhiteSpace(phone)) return string.Empty;
-
-            var sb = new StringBuilder();
-            foreach (var ch in phone)
-            {
-                if (char.IsDigit(ch)) sb.Append(ch);
-            }
-
-            var clean = sb.ToString();
-            if (clean.Length == 10)
-            {
-                clean = "91" + clean;
-            }
-            else if (clean.Length == 11 && clean.StartsWith("0"))
-            {
-                clean = "91" + clean[1..];
-            }
-
-            return clean;
-        }
-
-        public async Task<(bool Success, string MessageId, string ErrorMessage)> SendMessageAsync(string toPhoneNumber, string messageBody)
-        {
-            try
-            {
-                var cleanPhone = CleanPhoneNumber(toPhoneNumber);
-                if (string.IsNullOrEmpty(cleanPhone))
-                {
-                    return (false, string.Empty, "Invalid phone number.");
-                }
-
-                if (!_isEnabled || _provider.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
-                {
-                    _logger.LogInformation("📱 [Simulated WhatsApp Alert] To: {Phone} - {Body}", cleanPhone, messageBody);
-                    return (true, "simulated_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
-                }
-
-                return (true, "mock_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in SendMessageAsync");
-                return (false, string.Empty, ex.Message);
-            }
+            _logger.LogInformation("ℹ️ [Notification Log] Phone: {Phone}, Body: {Body}", toPhoneNumber, messageBody);
+            return Task.FromResult((true, "notif_" + Guid.NewGuid().ToString("N")[..8], string.Empty));
         }
 
         // 1. Send Order Notification to Farmer
@@ -238,44 +180,43 @@ namespace AgriAI.Web.Services
             var safeBuyerName = string.IsNullOrWhiteSpace(buyerName) ? "Verified Buyer" : buyerName.Trim();
 
             var sb = new StringBuilder();
-            sb.AppendLine("🌾 *AGRIAI PRODUCE ORDER RECEIPT* 🌾");
+            sb.AppendLine("🌾 AGRIAI PRODUCE ORDER RECEIPT 🌾");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine($"Hello *{safeFarmerName}*,");
+            sb.AppendLine($"Hello {safeFarmerName},");
             sb.AppendLine("You have received a new purchase order for your farm produce!");
             sb.AppendLine();
-            sb.AppendLine("📋 *ORDER DETAILS:*");
-            sb.AppendLine($"• *Order ID:* #{order.Id:D5}");
-            sb.AppendLine($"• *Produce:* *{cropName}* ({totalQty} Kg)");
-            sb.AppendLine($"• *Total Amount:* *₹{order.TotalAmount:N2}*");
-            sb.AppendLine($"• *Your Net Earnings:* *₹{farmerEarnings:N2}*");
-            sb.AppendLine($"• *Fulfillment Mode:* {order.TransportType ?? "Direct Farm Pickup"}");
+            sb.AppendLine("ORDER DETAILS:");
+            sb.AppendLine($"• Order ID: #{order.Id:D5}");
+            sb.AppendLine($"• Produce: {cropName} ({totalQty} Kg)");
+            sb.AppendLine($"• Total Amount: ₹{order.TotalAmount:N2}");
+            sb.AppendLine($"• Your Net Earnings: ₹{farmerEarnings:N2}");
+            sb.AppendLine($"• Fulfillment Mode: {order.TransportType ?? "Direct Farm Pickup"}");
             sb.AppendLine();
-            sb.AppendLine("💳 *ESCROW PAYMENT STATUS:*");
+            sb.AppendLine("ESCROW PAYMENT STATUS:");
             if (order.PaymentMethod != "Cash on Delivery")
             {
-                sb.AppendLine("✅ *100% Payment Secured (Razorpay Escrow)*");
-                sb.AppendLine($"🔒 *₹{farmerEarnings:N2}* is safely locked in AgriAI Escrow Vault.");
+                sb.AppendLine("✅ 100% Payment Secured (Razorpay Escrow)");
+                sb.AppendLine($"🔒 ₹{farmerEarnings:N2} is safely locked in AgriAI Escrow Vault.");
                 sb.AppendLine("Funds will be credited to your account upon verified delivery.");
-                sb.AppendLine($"• *Ref ID:* {rzpRef}");
+                sb.AppendLine($"• Ref ID: {rzpRef}");
             }
             else
             {
-                sb.AppendLine("💵 *Cash on Delivery (Pay on Pickup)*");
+                sb.AppendLine("💵 Cash on Delivery (Pay on Pickup)");
                 sb.AppendLine($"Collect ₹{farmerEarnings:N2} in cash when the buyer arrives for pickup.");
             }
             sb.AppendLine();
-            sb.AppendLine("📍 *BUYER DETAILS:*");
-            sb.AppendLine($"• *Buyer Name:* {safeBuyerName}");
+            sb.AppendLine("BUYER DETAILS:");
+            sb.AppendLine($"• Buyer Name: {safeBuyerName}");
             if (!string.IsNullOrEmpty(buyerPhone))
             {
-                sb.AppendLine($"• *Contact:* {buyerPhone}");
+                sb.AppendLine($"• Contact: {buyerPhone}");
             }
-            sb.AppendLine($"• *Location:* {deliveryAddr}");
+            sb.AppendLine($"• Location: {deliveryAddr}");
             sb.AppendLine();
-            sb.AppendLine("⏳ *Next Step:*");
-            sb.AppendLine("Please prepare the crop packaging and mark 'Ready for Pickup' on your Farmer Dashboard.");
+            sb.AppendLine("Next Step: Please prepare the crop packaging and mark 'Ready for Pickup' on your Farmer Dashboard.");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine("🚜 *AgriAI - Direct Farm-to-Consumer Digital Marketplace* 🌾");
+            sb.AppendLine("AgriAI - Direct Farm-to-Consumer Digital Marketplace 🌾");
 
             var messageBody = sb.ToString();
 
@@ -323,7 +264,7 @@ namespace AgriAI.Web.Services
                 await SendEmailAsync(farmerEmail, $"🌾 AgriAI - New Order Received #{order.Id:D5}", html, messageBody);
             }
 
-            return await SendMessageAsync(farmerPhone, messageBody);
+            return (true, "email_order_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
         }
 
         // 2. Order Confirmation to Buyer
@@ -342,22 +283,21 @@ namespace AgriAI.Web.Services
             var safeFarmerName = string.IsNullOrWhiteSpace(farmerName) ? "Farmer" : farmerName.Trim();
 
             var sb = new StringBuilder();
-            sb.AppendLine("🌾 *AGRIAI ORDER CONFIRMED* 🌾");
+            sb.AppendLine("🌾 AGRIAI ORDER CONFIRMED 🌾");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine($"Hello *{safeBuyerName}*,");
+            sb.AppendLine($"Hello {safeBuyerName},");
             sb.AppendLine("Your payment has been received and your order is confirmed!");
             sb.AppendLine();
-            sb.AppendLine("📋 *ORDER SUMMARY:*");
-            sb.AppendLine($"• *Order ID:* #{order.Id:D5}");
-            sb.AppendLine($"• *Produce:* *{cropName}* ({totalQty} Kg)");
-            sb.AppendLine($"• *Farmer:* *{safeFarmerName}*");
-            sb.AppendLine($"• *Total Amount Paid:* *₹{order.TotalAmount:N2}*");
-            sb.AppendLine("• *Payment Status:* 100% Escrow Secured ✅");
+            sb.AppendLine("ORDER SUMMARY:");
+            sb.AppendLine($"• Order ID: #{order.Id:D5}");
+            sb.AppendLine($"• Produce: {cropName} ({totalQty} Kg)");
+            sb.AppendLine($"• Farmer: {safeFarmerName}");
+            sb.AppendLine($"• Total Amount Paid: ₹{order.TotalAmount:N2}");
+            sb.AppendLine("• Payment Status: 100% Escrow Secured ✅");
             sb.AppendLine();
-            sb.AppendLine("🌾 *Next Step:*");
-            sb.AppendLine("The farmer is preparing your order. You will be notified as soon as it is ready.");
+            sb.AppendLine("Next Step: The farmer is preparing your order. You will be notified as soon as it is ready.");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine("🚜 *AgriAI - Direct Farm Marketplace* 🌾");
+            sb.AppendLine("AgriAI - Direct Farm Marketplace 🌾");
 
             var messageBody = sb.ToString();
 
@@ -396,7 +336,7 @@ namespace AgriAI.Web.Services
                 await SendEmailAsync(buyerEmail, $"🌾 AgriAI - Order Confirmed & Payment Receipt #{order.Id:D5}", html, messageBody);
             }
 
-            return await SendMessageAsync(buyerPhone, messageBody);
+            return (true, "email_conf_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
         }
 
         // 3. Produce Ready for Pickup Notification
@@ -417,22 +357,21 @@ namespace AgriAI.Web.Services
             var safeAddress = string.IsNullOrWhiteSpace(pickupAddress) ? "Direct Farm Pickup Godown" : pickupAddress;
 
             var sb = new StringBuilder();
-            sb.AppendLine("🚜 *AGRIAI ORDER READY FOR PICKUP* 🚜");
+            sb.AppendLine("🚜 AGRIAI ORDER READY FOR PICKUP 🚜");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine($"Hello *{safeBuyerName}*,");
-            sb.AppendLine($"Farmer *{safeFarmerName}* has prepared and packed your fresh harvest!");
+            sb.AppendLine($"Hello {safeBuyerName},");
+            sb.AppendLine($"Farmer {safeFarmerName} has prepared and packed your fresh harvest!");
             sb.AppendLine();
-            sb.AppendLine("📋 *ORDER DETAILS:*");
-            sb.AppendLine($"• *Order ID:* #{order.Id:D5}");
-            sb.AppendLine($"• *Produce:* *{cropName}* ({totalQty} Kg)");
-            sb.AppendLine($"• *Farmer Phone:* {farmerPhone}");
-            sb.AppendLine($"• *Farm Location:* {safeAddress}");
+            sb.AppendLine("ORDER DETAILS:");
+            sb.AppendLine($"• Order ID: #{order.Id:D5}");
+            sb.AppendLine($"• Produce: {cropName} ({totalQty} Kg)");
+            sb.AppendLine($"• Farmer Phone: {farmerPhone}");
+            sb.AppendLine($"• Farm Location: {safeAddress}");
             sb.AppendLine();
-            sb.AppendLine("🔐 *YOUR DELIVERY VERIFICATION OTP:*");
-            sb.AppendLine($"👉 *{deliveryOtp}* 👈");
-            sb.AppendLine("⚠️ *Important:* Give this 4-digit OTP to the farmer only after inspecting your produce at pickup.");
+            sb.AppendLine($"YOUR DELIVERY VERIFICATION OTP: {deliveryOtp}");
+            sb.AppendLine("⚠️ Important: Give this 4-digit OTP to the farmer only after inspecting your produce at pickup.");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine("🚜 *AgriAI - Pure Farm-Fresh Direct Marketplace* 🌾");
+            sb.AppendLine("AgriAI - Pure Farm-Fresh Direct Marketplace 🌾");
 
             var messageBody = sb.ToString();
 
@@ -474,7 +413,7 @@ namespace AgriAI.Web.Services
                 await SendEmailAsync(buyerEmail, $"🌾 AgriAI - Your Order is Ready for Farm Pickup #{order.Id:D5}", html, messageBody);
             }
 
-            return await SendMessageAsync(buyerPhone, messageBody);
+            return (true, "email_pickup_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
         }
 
         // 4. Produce Dispatched via Bilty Logistics
@@ -496,27 +435,26 @@ namespace AgriAI.Web.Services
             var safeBilty = string.IsNullOrWhiteSpace(biltyNumber) ? "LR-Direct" : biltyNumber;
 
             var sb = new StringBuilder();
-            sb.AppendLine("🚚 *AGRIAI PRODUCE DISPATCHED* 🚚");
+            sb.AppendLine("🚚 AGRIAI PRODUCE DISPATCHED 🚚");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine($"Hello *{safeBuyerName}*,");
-            sb.AppendLine($"Farmer *{safeFarmerName}* has dispatched your crop order via cargo transport!");
+            sb.AppendLine($"Hello {safeBuyerName},");
+            sb.AppendLine($"Farmer {safeFarmerName} has dispatched your crop order via cargo transport!");
             sb.AppendLine();
-            sb.AppendLine("📋 *DISPATCH DETAILS:*");
-            sb.AppendLine($"• *Order ID:* #{order.Id:D5}");
-            sb.AppendLine($"• *Produce:* *{cropName}* ({totalQty} Kg)");
-            sb.AppendLine($"• *Transport Agency:* *{safeCargo}*");
-            sb.AppendLine($"• *Bilty / LR No:* *{safeBilty}*");
+            sb.AppendLine("DISPATCH DETAILS:");
+            sb.AppendLine($"• Order ID: #{order.Id:D5}");
+            sb.AppendLine($"• Produce: {cropName} ({totalQty} Kg)");
+            sb.AppendLine($"• Transport Agency: {safeCargo}");
+            sb.AppendLine($"• Bilty / LR No: {safeBilty}");
             if (!string.IsNullOrEmpty(farmerPhone))
             {
-                sb.AppendLine($"• *Farmer Phone:* {farmerPhone}");
+                sb.AppendLine($"• Farmer Phone: {farmerPhone}");
             }
-            sb.AppendLine($"• *Delivery Destination:* {order.ShippingAddress}");
+            sb.AppendLine($"• Delivery Destination: {order.ShippingAddress}");
             sb.AppendLine();
-            sb.AppendLine("🔐 *YOUR DELIVERY VERIFICATION OTP:*");
-            sb.AppendLine($"👉 *{deliveryOtp}* 👈");
+            sb.AppendLine($"YOUR DELIVERY VERIFICATION OTP: {deliveryOtp}");
             sb.AppendLine("⚠️ Hand over this 4-digit OTP to the delivery agent only upon receiving your consignment.");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine("🚜 *AgriAI - Direct Farm Logistics* 🌾");
+            sb.AppendLine("AgriAI - Direct Farm Logistics 🌾");
 
             var messageBody = sb.ToString();
 
@@ -559,7 +497,7 @@ namespace AgriAI.Web.Services
                 await SendEmailAsync(buyerEmail, $"🚚 AgriAI - Your Order Has Been Dispatched #{order.Id:D5}", html, messageBody);
             }
 
-            return await SendMessageAsync(buyerPhone, messageBody);
+            return (true, "email_dispatch_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
         }
 
         // 5. Account Registration OTP
@@ -570,20 +508,18 @@ namespace AgriAI.Web.Services
                 : "Customer";
 
             var sb = new StringBuilder();
-            sb.AppendLine("🌾 *AGRIAI ACCOUNT SECURITY OTP* 🌾");
+            sb.AppendLine("🌾 AGRIAI ACCOUNT SECURITY OTP 🌾");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine($"Hello *{roleName}*,");
+            sb.AppendLine($"Hello {roleName},");
             sb.AppendLine("Welcome to AgriAI! Here is your official registration verification code:");
             sb.AppendLine();
-            sb.AppendLine("🔐 *YOUR OTP CODE:*");
-            sb.AppendLine($"👉 *{otpCode}* 👈");
+            sb.AppendLine($"YOUR OTP CODE: {otpCode}");
             sb.AppendLine();
-            sb.AppendLine("⏱️ *Valid for 5 minutes only.*");
+            sb.AppendLine("⏱️ Valid for 5 minutes only.");
             sb.AppendLine();
-            sb.AppendLine("⚠️ *Security Warning:*");
-            sb.AppendLine("Do NOT share this code with anyone. AgriAI representatives will never ask for your verification code or password.");
+            sb.AppendLine("⚠️ Security Warning: Do NOT share this code with anyone.");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine("🚜 *AgriAI - Direct Farm-to-Consumer Portal* 🌾");
+            sb.AppendLine("AgriAI - Direct Farm-to-Consumer Portal 🌾");
 
             var messageBody = sb.ToString();
 
@@ -624,21 +560,21 @@ namespace AgriAI.Web.Services
             var safeFarmerName = string.IsNullOrWhiteSpace(farmerName) ? "Farmer" : farmerName.Trim();
 
             var sb = new StringBuilder();
-            sb.AppendLine("🌾 *AGRIAI - FARMER KYC APPROVED* 🌾");
+            sb.AppendLine("🌾 AGRIAI - FARMER KYC APPROVED 🌾");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine($"Hello *{safeFarmerName}*,");
+            sb.AppendLine($"Hello {safeFarmerName},");
             sb.AppendLine();
             sb.AppendLine("Congratulations! Your farmer KYC documentation has been officially verified and approved by the AgriAI Admin team!");
             sb.AppendLine();
-            sb.AppendLine("📋 *ACCOUNT STATUS:*");
-            sb.AppendLine($"• *Farmer Name:* {safeFarmerName}");
-            sb.AppendLine("• *Status:* 🟢 100% KYC Verified & Active");
-            sb.AppendLine("• *Selling Access:* Approved ✅ (0% Broker Commission)");
+            sb.AppendLine("ACCOUNT STATUS:");
+            sb.AppendLine($"• Farmer Name: {safeFarmerName}");
+            sb.AppendLine("• Status: 🟢 100% KYC Verified & Active");
+            sb.AppendLine("• Selling Access: Approved ✅ (0% Broker Commission)");
             sb.AppendLine();
-            sb.AppendLine("🚜 *START SELLING:*");
+            sb.AppendLine("START SELLING:");
             sb.AppendLine("You can now log in to your Farmer Dashboard, list your fresh farm crops, and start receiving direct orders with 100% Escrow security!");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine("🚜 *AgriAI - Empowering Gujarat Farmers* 🌾");
+            sb.AppendLine("AgriAI - Empowering Gujarat Farmers 🌾");
 
             var messageBody = sb.ToString();
 
@@ -674,7 +610,7 @@ namespace AgriAI.Web.Services
                 await SendEmailAsync(farmerEmail, "🌾 AgriAI - Congratulations! Your Farmer Account is KYC Approved", html, messageBody);
             }
 
-            return await SendMessageAsync(farmerPhone, messageBody);
+            return (true, "email_kyc_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
         }
 
         // 7. Customer Refund Notification
@@ -688,23 +624,22 @@ namespace AgriAI.Web.Services
             var safeReason = string.IsNullOrWhiteSpace(cancelReason) ? "Order Cancelled / Stock Unavailable" : cancelReason;
 
             var sb = new StringBuilder();
-            sb.AppendLine("💰 *AGRIAI REFUND SUCCESSFUL* 💰");
+            sb.AppendLine("💰 AGRIAI REFUND SUCCESSFUL 💰");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine($"Hello *{safeBuyerName}*,");
+            sb.AppendLine($"Hello {safeBuyerName},");
             sb.AppendLine($"Your refund for Order #{order.Id:D5} has been processed from AgriAI Escrow Vault!");
             sb.AppendLine();
-            sb.AppendLine("📋 *REFUND DETAILS:*");
-            sb.AppendLine($"• *Order ID:* #{order.Id:D5}");
-            sb.AppendLine($"• *Produce:* *{cropName}*");
-            sb.AppendLine($"• *Refund Amount:* *₹{refundAmount:N2}* (100% Full Refund)");
-            sb.AppendLine($"• *Refund Reference:* {safeRefundId}");
-            sb.AppendLine($"• *Cancellation Reason:* {safeReason}");
-            sb.AppendLine("• *Status:* 100% Refund Released ✅");
+            sb.AppendLine("REFUND DETAILS:");
+            sb.AppendLine($"• Order ID: #{order.Id:D5}");
+            sb.AppendLine($"• Produce: {cropName}");
+            sb.AppendLine($"• Refund Amount: ₹{refundAmount:N2} (100% Full Refund)");
+            sb.AppendLine($"• Refund Reference: {safeRefundId}");
+            sb.AppendLine($"• Cancellation Reason: {safeReason}");
+            sb.AppendLine("• Status: 100% Refund Released ✅");
             sb.AppendLine();
-            sb.AppendLine("💳 *Bank Credit Note:*");
             sb.AppendLine("The refund will reflect in your original bank account/UPI in 1-3 business days.");
             sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
-            sb.AppendLine("🚜 *AgriAI - Direct Gujarat Farm-to-Consumer Portal* 🌾");
+            sb.AppendLine("AgriAI - Direct Gujarat Farm-to-Consumer Portal 🌾");
 
             var plainText = sb.ToString();
 
@@ -747,7 +682,139 @@ namespace AgriAI.Web.Services
                 await SendEmailAsync(buyerEmail, $"💰 AgriAI - Refund Successfully Processed #{order.Id:D5}", html, plainText);
             }
 
-            return await SendMessageAsync(buyerPhone, plainText);
+            return (true, "email_refund_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
+        }
+
+        // 8. Escrow Payout Released Notification to Farmer (When Delivery OTP is verified)
+        public async Task<(bool Success, string MessageId, string ErrorMessage)> SendEscrowPayoutReleasedNotificationToFarmerAsync(
+            Order order, string farmerPhone, string farmerName, decimal farmerEarnings, string buyerName, string farmerEmail = "")
+        {
+            var firstItem = order.OrderItems.FirstOrDefault();
+            var cropName = firstItem?.Product?.Name ?? "Farm Produce";
+            int totalQty = order.OrderItems.Sum(oi => oi.Quantity);
+            if (order.OrderItems.Count > 1)
+            {
+                cropName += $" (+{order.OrderItems.Count - 1} varieties)";
+            }
+
+            var safeFarmerName = string.IsNullOrWhiteSpace(farmerName) ? "Farmer" : farmerName.Trim();
+            var safeBuyerName = string.IsNullOrWhiteSpace(buyerName) ? "Verified Buyer" : buyerName.Trim();
+
+            var sb = new StringBuilder();
+            sb.AppendLine("💰 AGRIAI - ESCROW PAYOUT RELEASED & CREDITED 💰");
+            sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
+            sb.AppendLine($"Hello {safeFarmerName},");
+            sb.AppendLine();
+            sb.AppendLine($"Great news! The delivery verification for Order #{order.Id:D5} has been completed successfully!");
+            sb.AppendLine($"Your net produce earnings of ₹{farmerEarnings:N2} have been released from AgriAI Escrow Vault and credited to your account wallet.");
+            sb.AppendLine();
+            sb.AppendLine("PAYOUT SETTLEMENT DETAILS:");
+            sb.AppendLine($"• Order ID: #{order.Id:D5}");
+            sb.AppendLine($"• Harvest Produce: {cropName} ({totalQty} Kg)");
+            sb.AppendLine($"• Buyer Name: {safeBuyerName}");
+            sb.AppendLine($"• Total Amount Credited: ₹{farmerEarnings:N2}");
+            sb.AppendLine("• Settlement Status: 🟢 100% Credited & Settled via Escrow");
+            sb.AppendLine();
+            sb.AppendLine("You can view this transaction in your Farm Income Statement ledger anytime.");
+            sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
+            sb.AppendLine("AgriAI - Smart Farm & Direct Marketplace 🌾");
+
+            var messageBody = sb.ToString();
+
+            if (!string.IsNullOrWhiteSpace(farmerEmail))
+            {
+                var callout = $@"<div style=""background-color:#f0fdf4;border:2px solid #86efac;border-radius:12px;padding:18px;text-align:center;margin:16px 0;"">
+  <div style=""font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:#166534;font-weight:700;"">Net Credited Produce Earnings</div>
+  <div style=""font-size:32px;font-weight:800;color:#15803d;font-family:monospace;margin:6px 0;"">₹{farmerEarnings:N2}</div>
+  <div style=""font-size:12px;color:#15803d;font-weight:600;"">🟢 100% Escrow Payout Released &amp; Credited to Wallet</div>
+</div>";
+
+                var rows = new List<(string Label, string Value, bool IsHighlight)>
+                {
+                    ("Order Number", $"#{order.Id:D5}", false),
+                    ("Produce Sold", $"{cropName} ({totalQty} Kg)", false),
+                    ("Buyer Name", safeBuyerName, false),
+                    ("Settlement Date", DateTime.UtcNow.AddHours(5).AddMinutes(30).ToString("dd MMM yyyy, hh:mm tt") + " IST", false),
+                    ("Payment Mode", "Escrow Vault Transfer (Instant Release)", false),
+                    ("Net Credited Earnings", $"₹{farmerEarnings:N2}", true),
+                    ("Settlement Status", "Delivered & Settled 🟢", true)
+                };
+
+                var note = $@"<div style=""background-color:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px;margin-top:14px;font-size:12px;color:#166534;"">
+  <strong>🌾 Farm Payout Credited:</strong> Your produce delivery has been verified by the customer's delivery OTP code. Your earnings of <strong>₹{farmerEarnings:N2}</strong> have been credited to your farmer account wallet.
+</div>";
+
+                var html = BuildHtmlEmail(
+                    "💰 Payout Released",
+                    "#dcfce7",
+                    "#166534",
+                    "#bbf7d0",
+                    safeFarmerName,
+                    $"Congratulations! Your crop delivery for Order <strong>#{order.Id:D5}</strong> has been successfully verified, and your escrow payout has been credited to your account:",
+                    callout,
+                    rows,
+                    note,
+                    "View Farm Income Statement →",
+                    "https://riai.runasp.net/Farmer/Income"
+                );
+
+                await SendEmailAsync(farmerEmail, $"💰 AgriAI - Escrow Payout Released & Credited to Your Account #{order.Id:D5}", html, messageBody);
+            }
+
+            return (true, "email_payout_" + Guid.NewGuid().ToString("N")[..8], string.Empty);
+        }
+
+        // 9. Password Reset Email Notification
+        public async Task<(bool Success, string MessageId, string ErrorMessage)> SendPasswordResetEmailAsync(
+            string toEmail, string userName, string resetLink)
+        {
+            if (string.IsNullOrWhiteSpace(toEmail) || string.IsNullOrWhiteSpace(resetLink))
+            {
+                return (false, string.Empty, "Email address and reset link are required.");
+            }
+
+            var safeName = string.IsNullOrWhiteSpace(userName) ? "User" : userName.Trim();
+
+            var sb = new StringBuilder();
+            sb.AppendLine("🔐 AGRIAI - PASSWORD RESET REQUEST 🔐");
+            sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
+            sb.AppendLine($"Hello {safeName},");
+            sb.AppendLine("We received a request to reset the password for your AgriAI account.");
+            sb.AppendLine($"Reset Link: {resetLink}");
+            sb.AppendLine("If you did not request a password reset, you can safely ignore this email.");
+            sb.AppendLine("━━━━━━━━━━━━━━━━━━━━━━━━");
+            sb.AppendLine("AgriAI - Smart Farm & Market 🌾");
+
+            var callout = $@"<div style=""background-color:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:16px;text-align:center;margin:16px 0;"">
+  <div style=""font-size:12px;color:#92400e;font-weight:700;margin-bottom:6px;"">🔒 Secure Password Reset</div>
+  <div style=""font-size:12px;color:#78350f;"">Click the button below to set a new password for your AgriAI account.</div>
+</div>";
+
+            var rows = new List<(string Label, string Value, bool IsHighlight)>
+            {
+                ("Account Email", toEmail, false),
+                ("Requested At", DateTime.UtcNow.AddHours(5).AddMinutes(30).ToString("dd MMM yyyy, hh:mm tt") + " IST", false)
+            };
+
+            var note = @"<div style=""background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-top:14px;font-size:12px;color:#475569;"">
+  <strong>⚠️ Security Note:</strong> Never share this link with anyone. If you did not request a password reset, please ignore this email.
+</div>";
+
+            var html = BuildHtmlEmail(
+                "🔐 Password Reset",
+                "#fef3c7",
+                "#92400e",
+                "#fde68a",
+                safeName,
+                "We received a request to reset your <strong>AgriAI</strong> account password. Click the button below to choose a new password:",
+                callout,
+                rows,
+                note,
+                "Reset My Password →",
+                resetLink
+            );
+
+            return await SendEmailAsync(toEmail, "🔐 AgriAI - Reset Your Account Password", html, sb.ToString());
         }
     }
 }

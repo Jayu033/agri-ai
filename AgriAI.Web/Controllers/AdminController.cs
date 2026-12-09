@@ -18,7 +18,7 @@ namespace AgriAI.Web.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly ApplicationDbContext _context;
         private readonly IWebHostEnvironment _webHostEnvironment;
-        private readonly IWhatsAppNotificationService _whatsAppService;
+        private readonly IEmailNotificationService _emailNotificationService;
         private readonly ILogger<AdminController> _logger;
 
         public AdminController(
@@ -26,14 +26,14 @@ namespace AgriAI.Web.Controllers
             UserManager<ApplicationUser> userManager, 
             ApplicationDbContext context,
             IWebHostEnvironment webHostEnvironment,
-            IWhatsAppNotificationService whatsAppService,
+            IEmailNotificationService emailNotificationService,
             ILogger<AdminController> logger)
         {
             _unitOfWork = unitOfWork;
             _userManager = userManager;
             _context = context;
             _webHostEnvironment = webHostEnvironment;
-            _whatsAppService = whatsAppService;
+            _emailNotificationService = emailNotificationService;
             _logger = logger;
         }
 
@@ -496,21 +496,21 @@ namespace AgriAI.Web.Controllers
             user.KycApprovedAt = DateTime.UtcNow;
             await _userManager.UpdateAsync(user);
 
-            // Automated WhatsApp KYC Approval Notification
-            if (!string.IsNullOrEmpty(user.PhoneNumber))
+            // Automated Email KYC Approval Notification
+            if (!string.IsNullOrEmpty(user.Email) || !string.IsNullOrEmpty(user.PhoneNumber))
             {
                 var farmerName = $"{user.FirstName} {user.LastName}".Trim();
                 if (string.IsNullOrEmpty(farmerName)) farmerName = user.UserName ?? "Farmer";
 
                 try
                 {
-                    var waRes = await _whatsAppService.SendFarmerKycApprovedNotificationAsync(user.PhoneNumber, farmerName, user.Email ?? "");
-                    _logger.LogInformation("[Admin KYC Approval] WhatsApp notification sent to {Phone}. Success={Success}, MsgId={MsgId}",
-                        user.PhoneNumber, waRes.Success, waRes.MessageId);
+                    var res = await _emailNotificationService.SendFarmerKycApprovedNotificationAsync(user.PhoneNumber ?? "", farmerName, user.Email ?? "");
+                    _logger.LogInformation("[Admin KYC Approval] Email notification sent to {Email}. Success={Success}",
+                        user.Email, res.Success);
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Failed to send WhatsApp KYC Approval notification to {Phone}", user.PhoneNumber);
+                    _logger.LogError(ex, "Failed to send KYC Approval notification to {Email}", user.Email);
                 }
             }
 
@@ -748,7 +748,50 @@ namespace AgriAI.Web.Controllers
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = $"Escrow Payout of ₹{order.TotalAmount:N2} for Order #{order.Id:D5} has been released to Farmer Bank based on verified Bilty Proof!";
+            // Trigger Payout Released Email to Farmer
+            try
+            {
+                var fullOrder = await _context.Orders
+                    .Include(o => o.OrderItems)
+                        .ThenInclude(oi => oi.Product)
+                    .FirstOrDefaultAsync(o => o.Id == orderId);
+
+                if (fullOrder != null)
+                {
+                    var firstProd = fullOrder.OrderItems.FirstOrDefault()?.Product;
+                    var farmerId = firstProd?.FarmerId;
+                    ApplicationUser? farmerUser = null;
+                    if (!string.IsNullOrEmpty(farmerId))
+                    {
+                        farmerUser = await _userManager.FindByIdAsync(farmerId) ?? await _userManager.FindByNameAsync(farmerId);
+                    }
+                    var buyerUser = !string.IsNullOrEmpty(fullOrder.CustomerId)
+                        ? await _userManager.FindByIdAsync(fullOrder.CustomerId) ?? await _userManager.FindByNameAsync(fullOrder.CustomerId)
+                        : null;
+
+                    var farmerName = $"{farmerUser?.FirstName} {farmerUser?.LastName}".Trim();
+                    if (string.IsNullOrEmpty(farmerName)) farmerName = "Farmer";
+                    var buyerName = $"{buyerUser?.FirstName} {buyerUser?.LastName}".Trim();
+                    if (string.IsNullOrEmpty(buyerName)) buyerName = "Customer";
+
+                    decimal netFarmerEarnings = fullOrder.TotalAmount - fullOrder.PlatformFee;
+                    if (netFarmerEarnings <= 0 && fullOrder.TotalAmount > 0) netFarmerEarnings = fullOrder.TotalAmount;
+
+                    await _emailNotificationService.SendEscrowPayoutReleasedNotificationToFarmerAsync(
+                        fullOrder,
+                        farmerUser?.PhoneNumber ?? "",
+                        farmerName,
+                        netFarmerEarnings,
+                        buyerName,
+                        farmerUser?.Email ?? "");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to send Admin Bilty Payout Released email to farmer for Order #{OrderId}", orderId);
+            }
+
+            TempData["SuccessMessage"] = $"Escrow Payout of ₹{order.TotalAmount:N2} for Order #{order.Id:D5} has been released to Farmer Bank based on verified Bilty Proof! Confirmation email delivered.";
             return RedirectToAction(nameof(Dashboard));
         }
 

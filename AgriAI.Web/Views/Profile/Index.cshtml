@@ -564,7 +564,7 @@
                                 <strong class="text-dark font-monospace">@@@Model.Username</strong>
                             </div>
                             <div class="profile-stat-row">
-                                <span class="text-muted"><i class="bi bi-whatsapp text-success me-1"></i>WhatsApp:</span>
+                                <span class="text-muted"><i class="bi bi-telephone-fill text-success me-1"></i>Phone:</span>
                                 <strong class="text-dark">@(string.IsNullOrEmpty(Model.PhoneNumber) ? "Not added" : Model.PhoneNumber)</strong>
                             </div>
                             @if (isFarmer)
@@ -648,7 +648,7 @@
                             </div>
                         </div>
 
-                        <!-- Username & WhatsApp Phone -->
+                        <!-- Username & Phone Number -->
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
                                 <label asp-for="Username" class="profile-form-label">Username (Login ID)</label>
@@ -660,11 +660,11 @@
                             </div>
                             <div class="col-md-6">
                                 <label asp-for="PhoneNumber" class="profile-form-label">
-                                    WhatsApp Mobile Number
+                                    Mobile Number
                                     <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 ms-1 fw-normal" style="font-size: 0.70rem;">OTP Verified</span>
                                 </label>
                                 <div class="profile-input-group">
-                                    <span class="input-icon text-success"><i class="bi bi-whatsapp"></i></span>
+                                    <span class="input-icon text-success"><i class="bi bi-telephone-fill"></i></span>
                                     <input asp-for="PhoneNumber" class="form-control font-monospace" placeholder="+91 98765 43210" />
                                 </div>
                                 <span asp-validation-for="PhoneNumber" class="text-danger small mt-1 d-block"></span>

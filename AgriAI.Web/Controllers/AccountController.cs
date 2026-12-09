@@ -3,6 +3,9 @@ using AgriAI.Web.Services;
 using AgriAI.Web.ViewModels;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using System.Text;
 
 namespace AgriAI.Web.Controllers
 {
@@ -12,20 +15,20 @@ namespace AgriAI.Web.Controllers
         private readonly SignInManager<ApplicationUser> _signInManager;
         private readonly RoleManager<IdentityRole> _roleManager;
         private readonly IWebHostEnvironment _env;
-        private readonly IWhatsAppNotificationService _whatsAppService;
+        private readonly IEmailNotificationService _emailNotificationService;
 
         public AccountController(
             UserManager<ApplicationUser> userManager, 
             SignInManager<ApplicationUser> signInManager, 
             RoleManager<IdentityRole> roleManager,
             IWebHostEnvironment env,
-            IWhatsAppNotificationService whatsAppService)
+            IEmailNotificationService emailNotificationService)
         {
             _userManager = userManager;
             _signInManager = signInManager;
             _roleManager = roleManager;
             _env = env;
-            _whatsAppService = whatsAppService;
+            _emailNotificationService = emailNotificationService;
         }
 
         [HttpGet]
@@ -81,8 +84,8 @@ namespace AgriAI.Web.Controllers
                 HttpContext.Session.SetString("Reg_Expiry", DateTime.UtcNow.AddMinutes(5).ToString("o"));
                 HttpContext.Session.Remove("Reg_Verified");
 
-                // Send via WhatsApp
-                var result = await _whatsAppService.SendRegistrationOtpAsync(digitsOnly, otpCode, role ?? "Customer", email?.Trim() ?? "");
+                // Send via Email
+                var result = await _emailNotificationService.SendRegistrationOtpAsync(digitsOnly, otpCode, role ?? "Customer", email?.Trim() ?? "");
                 if (!result.Success && !string.IsNullOrEmpty(result.ErrorMessage) && !result.ErrorMessage.Contains("simulated"))
                 {
                     return Json(new { success = false, message = $"Could not send OTP: {result.ErrorMessage}" });
@@ -144,10 +147,10 @@ namespace AgriAI.Web.Controllers
                 if (string.Equals(sessionOtp.Trim(), otp.Trim(), StringComparison.Ordinal))
                 {
                     HttpContext.Session.SetString("Reg_Verified", "true");
-                    return Json(new { success = true, message = "WhatsApp OTP verified successfully! ✅" });
+                    return Json(new { success = true, message = "Email OTP verified successfully! ✅" });
                 }
 
-                return Json(new { success = false, message = "Incorrect OTP code. Please check your WhatsApp and enter the correct 6-digit code." });
+                return Json(new { success = false, message = "Incorrect OTP code. Please check your Email and enter the correct 6-digit code." });
             }
             catch (Exception ex)
             {
@@ -174,7 +177,7 @@ namespace AgriAI.Web.Controllers
 
             var isFarmer = model.Role == "Farmer";
 
-            // Verify WhatsApp OTP
+            // Verify Security OTP
             var isVerified = HttpContext.Session.GetString("Reg_Verified") == "true";
             var verifiedPhone = HttpContext.Session.GetString("Reg_Phone");
             var cleanModelPhone = new string(model.PhoneNumber?.Where(char.IsDigit).ToArray() ?? Array.Empty<char>());
@@ -182,7 +185,7 @@ namespace AgriAI.Web.Controllers
             if (!isVerified || string.IsNullOrEmpty(verifiedPhone) || 
                 !cleanModelPhone.EndsWith(verifiedPhone.Length >= 10 ? verifiedPhone[^10..] : verifiedPhone))
             {
-                ModelState.AddModelError("PhoneNumber", "Please verify your mobile number with WhatsApp OTP before creating an account.");
+                ModelState.AddModelError("PhoneNumber", "Please verify your account with Email OTP before creating an account.");
                 return View(model);
             }
 
@@ -411,6 +414,16 @@ namespace AgriAI.Web.Controllers
             return RedirectToAction("Index", "Home");
         }
 
+        private async Task<ApplicationUser?> FindUserByEmailSafeAsync(string email)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return null;
+            }
+            var normalized = _userManager.NormalizeEmail(email.Trim());
+            return await _userManager.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized);
+        }
+
         [HttpGet]
         public IActionResult ForgotPassword()
         {
@@ -418,23 +431,29 @@ namespace AgriAI.Web.Controllers
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
         {
             if (ModelState.IsValid)
             {
-                var user = await _userManager.FindByEmailAsync(model.Email);
+                var user = await FindUserByEmailSafeAsync(model.Email);
                 if (user == null)
                 {
                     // Don't reveal that the user does not exist
                     return RedirectToAction("ForgotPasswordConfirmation");
                 }
 
-                var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-                var callbackUrl = Url.Action("ResetPassword", "Account", new { token, email = user.Email }, Request.Scheme);
-                
-                // MOCK EMAIL SENDER: Since we don't have SMTP, we just pass the link via TempData to display it on screen
-                TempData["ResetLink"] = callbackUrl;
-                
+                var rawToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+                var encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+                var callbackUrl = Url.Action("ResetPassword", "Account", new { token = encodedToken, email = user.Email }, Request.Scheme);
+
+                if (!string.IsNullOrWhiteSpace(callbackUrl) && !string.IsNullOrWhiteSpace(user.Email))
+                {
+                    var fullName = $"{user.FirstName} {user.LastName}".Trim();
+                    var displayName = !string.IsNullOrWhiteSpace(fullName) ? fullName : (user.UserName ?? "User");
+                    await _emailNotificationService.SendPasswordResetEmailAsync(user.Email, displayName, callbackUrl);
+                }
+
                 return RedirectToAction("ForgotPasswordConfirmation");
             }
 
@@ -450,15 +469,16 @@ namespace AgriAI.Web.Controllers
         [HttpGet]
         public IActionResult ResetPassword(string? token = null, string? email = null)
         {
-            if (token == null || email == null)
+            if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(email))
             {
-                return BadRequest("A code must be supplied for password reset.");
+                return BadRequest("A valid password reset link is required.");
             }
             var model = new ResetPasswordViewModel { Token = token, Email = email };
             return View(model);
         }
 
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model)
         {
             if (!ModelState.IsValid)
@@ -466,14 +486,25 @@ namespace AgriAI.Web.Controllers
                 return View(model);
             }
 
-            var user = await _userManager.FindByEmailAsync(model.Email);
+            var user = await FindUserByEmailSafeAsync(model.Email);
             if (user == null)
             {
                 // Don't reveal that the user does not exist
+                TempData["SuccessMessage"] = "Your password has been reset successfully. Please log in.";
                 return RedirectToAction("Login");
             }
 
-            var result = await _userManager.ResetPasswordAsync(user, model.Token, model.Password);
+            string decodedToken;
+            try
+            {
+                decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(model.Token));
+            }
+            catch
+            {
+                decodedToken = model.Token;
+            }
+
+            var result = await _userManager.ResetPasswordAsync(user, decodedToken, model.Password);
             if (result.Succeeded)
             {
                 TempData["SuccessMessage"] = "Your password has been reset successfully. Please log in.";

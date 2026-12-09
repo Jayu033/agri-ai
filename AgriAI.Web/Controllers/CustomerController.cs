@@ -17,18 +17,18 @@ namespace AgriAI.Web.Controllers
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IRazorpayPaymentService _razorpayService;
-        private readonly IWhatsAppNotificationService _whatsAppService;
+        private readonly IEmailNotificationService _emailNotificationService;
 
         public CustomerController(
             ApplicationDbContext context, 
             UserManager<ApplicationUser> userManager, 
             IRazorpayPaymentService razorpayService,
-            IWhatsAppNotificationService whatsAppService)
+            IEmailNotificationService emailNotificationService)
         {
             _context = context;
             _userManager = userManager;
             _razorpayService = razorpayService;
-            _whatsAppService = whatsAppService;
+            _emailNotificationService = emailNotificationService;
         }
 
         public async Task<IActionResult> Dashboard()
@@ -261,7 +261,7 @@ namespace AgriAI.Web.Controllers
 
             await _context.SaveChangesAsync();
 
-            // Send Refund Notification (WhatsApp + Email)
+            // Send Refund Notification (Email)
             try
             {
                 var buyerUser = await _userManager.FindByIdAsync(order.CustomerId)
@@ -271,7 +271,7 @@ namespace AgriAI.Web.Controllers
                 if (string.IsNullOrEmpty(buyerName)) buyerName = "Customer";
                 var buyerEmail = buyerUser?.Email ?? "";
 
-                await _whatsAppService.SendRefundNotificationToBuyerAsync(
+                await _emailNotificationService.SendRefundNotificationToBuyerAsync(
                     order, buyerPhone, buyerName, order.TotalAmount, refundId, order.CustomerCancelReason ?? "Cancelled within 3-hour review window", buyerEmail);
             }
             catch

@@ -21,20 +21,20 @@ namespace AgriAI.Web.Controllers
         private readonly ApplicationDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IRazorpayPaymentService _razorpayService;
-        private readonly IWhatsAppNotificationService _whatsAppService;
+        private readonly IEmailNotificationService _emailNotificationService;
         private readonly ILogger<CheckoutController> _logger;
 
         public CheckoutController(
             ApplicationDbContext context, 
             UserManager<ApplicationUser> userManager,
             IRazorpayPaymentService razorpayService,
-            IWhatsAppNotificationService whatsAppService,
+            IEmailNotificationService emailNotificationService,
             ILogger<CheckoutController> logger)
         {
             _context = context;
             _userManager = userManager;
             _razorpayService = razorpayService;
-            _whatsAppService = whatsAppService;
+            _emailNotificationService = emailNotificationService;
             _logger = logger;
         }
 
@@ -423,8 +423,8 @@ namespace AgriAI.Web.Controllers
             await _context.Payments.AddAsync(payment);
             await _context.SaveChangesAsync();
 
-            // Trigger 100% Automated WhatsApp Notification safely before returning
-            await TriggerAutomatedWhatsAppAlertsAsync(order, userId);
+            // Trigger 100% Automated Email Notification safely before returning
+            await TriggerAutomatedOrderEmailAlertsAsync(order, userId);
 
             TempData["SuccessMessage"] = $"🌾 Escrow Payment Confirmed! Order #{order.Id:D5} placed successfully. (Razorpay Ref: {request.RazorpayPaymentId})";
 
@@ -537,8 +537,8 @@ namespace AgriAI.Web.Controllers
                 HttpContext.Session.Remove(CartSessionKey);
                 Response.Cookies.Delete(CartCookieKey);
 
-                // Trigger 100% Automated WhatsApp Notification safely before redirecting
-                await TriggerAutomatedWhatsAppAlertsAsync(order, userId);
+                // Trigger 100% Automated Email Notification safely before redirecting
+                await TriggerAutomatedOrderEmailAlertsAsync(order, userId);
 
                 TempData["SuccessMessage"] = $"🌾 Multi-Product Order #{order.Id:D5} placed & confirmed ({cartItems.Count} crop varieties)! 3-hour harvest review period active.";
                 return RedirectToAction("OrderDetails", "Customer", new { id = order.Id, from = User.IsInRole("Farmer") ? "farmer" : "active" });
@@ -601,17 +601,17 @@ namespace AgriAI.Web.Controllers
             await _context.Orders.AddAsync(singleOrder);
             await _context.SaveChangesAsync();
 
-            // Trigger 100% Automated WhatsApp Notification safely before redirecting
-            await TriggerAutomatedWhatsAppAlertsAsync(singleOrder, userId);
+            // Trigger 100% Automated Email Notification safely before redirecting
+            await TriggerAutomatedOrderEmailAlertsAsync(singleOrder, userId);
 
             TempData["SuccessMessage"] = $"🌾 Order #{singleOrder.Id:D5} placed & confirmed! 3-hour harvest review period active.";
             return RedirectToAction("OrderDetails", "Customer", new { id = singleOrder.Id, from = User.IsInRole("Farmer") ? "farmer" : "active" });
         }
-        private async Task TriggerAutomatedWhatsAppAlertsAsync(Order order, string buyerUserId)
+        private async Task TriggerAutomatedOrderEmailAlertsAsync(Order order, string buyerUserId)
         {
             try
             {
-                _logger.LogInformation("🚀 [WhatsApp Automation] Starting automated order alerts for Order #{OrderId} (Buyer: {BuyerId})", order.Id, buyerUserId);
+                _logger.LogInformation("🚀 [Email Notification] Starting automated order alerts for Order #{OrderId} (Buyer: {BuyerId})", order.Id, buyerUserId);
 
                 // Reload full order with products and payment details
                 var fullOrder = await _context.Orders
@@ -651,33 +651,21 @@ namespace AgriAI.Web.Controllers
 
                 decimal farmerEarnings = fullOrder.OrderItems.Sum(oi => oi.UnitPrice * oi.Quantity);
 
-                // 1. Send automated WhatsApp confirmation to Buyer (Payment Confirmed - NO OTP)
-                if (!string.IsNullOrEmpty(buyerPhone))
-                {
-                    var buyerRes = await _whatsAppService.SendOrderConfirmationToBuyerAsync(fullOrder, buyerPhone, buyerName, farmerName, farmerPhone, farmerAddress, buyerUser?.Email ?? "");
-                    _logger.LogInformation("✅ [WhatsApp Automation] Buyer alert sent to {Phone}. Success={Success}, MsgId={MsgId}, Err={Err}", 
-                        buyerPhone, buyerRes.Success, buyerRes.MessageId, buyerRes.ErrorMessage);
-                }
-                else
-                {
-                    _logger.LogWarning("⚠️ [WhatsApp Automation] Buyer {BuyerId} has no phone number in profile. Skipping buyer WhatsApp alert.", buyerUserId);
-                }
+                // 1. Send automated email confirmation to Buyer (Payment Confirmed)
+                var buyerEmail = buyerUser?.Email ?? "";
+                var buyerRes = await _emailNotificationService.SendOrderConfirmationToBuyerAsync(fullOrder, buyerPhone, buyerName, farmerName, farmerPhone, farmerAddress, buyerEmail);
+                _logger.LogInformation("✅ [Email Notification] Buyer order confirmation sent to {Email}. Success={Success}", 
+                    buyerEmail, buyerRes.Success);
 
-                // 2. Send automated WhatsApp message to Farmer (New Order Notification)
-                if (!string.IsNullOrEmpty(farmerPhone))
-                {
-                    var farmerRes = await _whatsAppService.SendOrderNotificationToFarmerAsync(fullOrder, farmerPhone, farmerName, buyerName, farmerEarnings, buyerPhone, farmerUser?.Email ?? "");
-                    _logger.LogInformation("✅ [WhatsApp Automation] Farmer alert sent to {Phone}. Success={Success}, MsgId={MsgId}, Err={Err}", 
-                        farmerPhone, farmerRes.Success, farmerRes.MessageId, farmerRes.ErrorMessage);
-                }
-                else
-                {
-                    _logger.LogWarning("⚠️ [WhatsApp Automation] Farmer {FarmerId} has no phone number in profile. Skipping farmer WhatsApp alert.", farmerId);
-                }
+                // 2. Send automated email message to Farmer (New Order Notification)
+                var farmerEmail = farmerUser?.Email ?? "";
+                var farmerRes = await _emailNotificationService.SendOrderNotificationToFarmerAsync(fullOrder, farmerPhone, farmerName, buyerName, farmerEarnings, buyerPhone, farmerEmail);
+                _logger.LogInformation("✅ [Email Notification] Farmer new order notification sent to {Email}. Success={Success}", 
+                    farmerEmail, farmerRes.Success);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "❌ [WhatsApp Automation] Error sending automated WhatsApp notification for Order #{OrderId}", order.Id);
+                _logger.LogError(ex, "❌ [Email Notification] Error sending automated notification for Order #{OrderId}", order.Id);
             }
         }
     }

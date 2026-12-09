@@ -18,7 +18,7 @@ namespace AgriAI.Web.Controllers
         private readonly UserManager<ApplicationUser> _userManager;
         private readonly IWebHostEnvironment _environment;
         private readonly IRazorpayPaymentService _razorpayService;
-        private readonly IWhatsAppNotificationService _whatsAppService;
+        private readonly IEmailNotificationService _emailNotificationService;
         private readonly ILogger<FarmerController> _logger;
 
         public FarmerController(
@@ -26,14 +26,14 @@ namespace AgriAI.Web.Controllers
             UserManager<ApplicationUser> userManager, 
             IWebHostEnvironment environment, 
             IRazorpayPaymentService razorpayService,
-            IWhatsAppNotificationService whatsAppService,
+            IEmailNotificationService emailNotificationService,
             ILogger<FarmerController> logger)
         {
             _context = context;
             _userManager = userManager;
             _environment = environment;
             _razorpayService = razorpayService;
-            _whatsAppService = whatsAppService;
+            _emailNotificationService = emailNotificationService;
             _logger = logger;
         }
 
@@ -331,7 +331,7 @@ namespace AgriAI.Web.Controllers
 
             await _context.SaveChangesAsync();
 
-            // Send Refund Notification to Buyer (WhatsApp + HTML Email)
+            // Send Refund Notification to Buyer (HTML Email)
             try
             {
                 var buyerUser = await _userManager.FindByIdAsync(order.CustomerId)
@@ -341,7 +341,7 @@ namespace AgriAI.Web.Controllers
                 if (string.IsNullOrEmpty(buyerName)) buyerName = "Customer";
                 var buyerEmail = buyerUser?.Email ?? "";
 
-                await _whatsAppService.SendRefundNotificationToBuyerAsync(
+                await _emailNotificationService.SendRefundNotificationToBuyerAsync(
                     order, buyerPhone, buyerName, order.TotalAmount, refundId, order.FarmerDeclineReason ?? "Produce unavailable / harvest constraint", buyerEmail);
             }
             catch
@@ -374,13 +374,13 @@ namespace AgriAI.Web.Controllers
                 order.CancellationDeadline = DateTime.UtcNow; // Lock review window immediately on dispatch / ready
                 await _context.SaveChangesAsync();
 
-                // Trigger automated WhatsApp notification when produce is ready or dispatched
+                // Trigger automated email notification when produce is ready or dispatched
                 if (status.Contains("Ready", StringComparison.OrdinalIgnoreCase))
                 {
-                    await TriggerProduceReadyWhatsAppAlertAsync(order.Id);
+                    await TriggerProduceReadyEmailAlertAsync(order.Id);
                 }
 
-                TempData["SuccessMessage"] = $"✅ Order #{order.Id:D5} status marked as '{status}' successfully! WhatsApp notification sent to customer.";
+                TempData["SuccessMessage"] = $"✅ Order #{order.Id:D5} status marked as '{status}' successfully! Confirmation email sent to customer.";
             }
             return RedirectToFarmerOrder(orderId, returnUrl);
         }
@@ -407,7 +407,11 @@ namespace AgriAI.Web.Controllers
                     order.Payment.Status = "Completed";
                 }
                 await _context.SaveChangesAsync();
-                TempData["SuccessMessage"] = $"🔐 Passcode / OTP Verified successfully! Order #{order.Id:D5} completed and ₹{order.TotalAmount:N2} released to farmer.";
+
+                // Trigger automated email to farmer for Escrow Payout Released & Credited
+                await TriggerEscrowPayoutReleasedEmailAlertAsync(order.Id);
+
+                TempData["SuccessMessage"] = $"🔐 Passcode / OTP Verified successfully! Order #{order.Id:D5} completed and ₹{order.TotalAmount:N2} released to farmer. Payout confirmation email delivered.";
             }
             else
             {
@@ -468,18 +472,18 @@ namespace AgriAI.Web.Controllers
 
             await _context.SaveChangesAsync();
 
-            // Trigger automated WhatsApp dispatch alert to buyer
-            await TriggerProduceDispatchedWhatsAppAlertAsync(order.Id);
+            // Trigger automated dispatch email alert to buyer
+            await TriggerProduceDispatchedEmailAlertAsync(order.Id);
 
-            TempData["SuccessMessage"] = $"🚚 Bilty #{order.BiltyNumber} uploaded! Order #{order.Id:D5} marked as Dispatched via {order.CargoServiceName}. WhatsApp notification sent to customer.";
+            TempData["SuccessMessage"] = $"🚚 Bilty #{order.BiltyNumber} uploaded! Order #{order.Id:D5} marked as Dispatched via {order.CargoServiceName}. Confirmation email sent to customer.";
             return RedirectToFarmerOrder(orderId, returnUrl);
         }
 
-        private async Task TriggerProduceReadyWhatsAppAlertAsync(int orderId)
+        private async Task TriggerProduceReadyEmailAlertAsync(int orderId)
         {
             try
             {
-                _logger.LogInformation("🚀 [Farmer WhatsApp] Processing Produce Ready alert for Order #{OrderId}", orderId);
+                _logger.LogInformation("🚀 [Farmer Notification] Processing Produce Ready email alert for Order #{OrderId}", orderId);
 
                 var order = await _context.Orders
                     .Include(o => o.OrderItems)
@@ -514,28 +518,22 @@ namespace AgriAI.Web.Controllers
                     ? $"{farmerUser.Address}, {farmerUser.City}"
                     : (farmerUser?.City ?? "Gujarat Farm Location");
 
-                if (!string.IsNullOrEmpty(buyerPhone))
-                {
-                    var res = await _whatsAppService.SendProduceReadyNotificationAsync(order, buyerPhone, buyerName, farmerName, farmerPhone, pickupAddress, buyerUser?.Email ?? "");
-                    _logger.LogInformation("✅ [Farmer WhatsApp] Produce Ready alert sent to Buyer {Phone}. Success={Success}, MsgId={MsgId}, Err={Err}", 
-                        buyerPhone, res.Success, res.MessageId, res.ErrorMessage);
-                }
-                else
-                {
-                    _logger.LogWarning("⚠️ [Farmer WhatsApp] Buyer {BuyerId} has no phone number. Skipping Produce Ready WhatsApp alert.", order.CustomerId);
-                }
+                var buyerEmail = buyerUser?.Email ?? "";
+                var res = await _emailNotificationService.SendProduceReadyNotificationAsync(order, buyerPhone, buyerName, farmerName, farmerPhone, pickupAddress, buyerEmail);
+                _logger.LogInformation("✅ [Farmer Notification] Produce Ready alert sent to Buyer {Email}. Success={Success}", 
+                    buyerEmail, res.Success);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "❌ [Farmer WhatsApp] Failed to send Produce Ready WhatsApp alert for Order #{OrderId}", orderId);
+                _logger.LogError(ex, "❌ [Farmer Notification] Failed to send Produce Ready email alert for Order #{OrderId}", orderId);
             }
         }
 
-        private async Task TriggerProduceDispatchedWhatsAppAlertAsync(int orderId)
+        private async Task TriggerProduceDispatchedEmailAlertAsync(int orderId)
         {
             try
             {
-                _logger.LogInformation("🚀 [Farmer WhatsApp] Processing Produce Dispatched alert for Order #{OrderId}", orderId);
+                _logger.LogInformation("🚀 [Farmer Notification] Processing Produce Dispatched alert for Order #{OrderId}", orderId);
 
                 var order = await _context.Orders
                     .Include(o => o.OrderItems)
@@ -565,30 +563,86 @@ namespace AgriAI.Web.Controllers
                 var farmerName = $"{farmerUser?.FirstName} {farmerUser?.LastName}".Trim();
                 if (string.IsNullOrEmpty(farmerName)) farmerName = "Farmer";
                 var farmerPhone = farmerUser?.PhoneNumber ?? "";
+                var buyerEmail = buyerUser?.Email ?? "";
 
-                if (!string.IsNullOrEmpty(buyerPhone))
-                {
-                    var res = await _whatsAppService.SendProduceDispatchedNotificationAsync(
-                        order, 
-                        buyerPhone, 
-                        buyerName, 
-                        farmerName, 
-                        farmerPhone, 
-                        order.CargoServiceName ?? "GSRTC ST Bus Parcel", 
-                        order.BiltyNumber ?? "LR-Direct",
-                        buyerUser?.Email ?? "");
+                var res = await _emailNotificationService.SendProduceDispatchedNotificationAsync(
+                    order, 
+                    buyerPhone, 
+                    buyerName, 
+                    farmerName, 
+                    farmerPhone, 
+                    order.CargoServiceName ?? "GSRTC ST Bus Parcel", 
+                    order.BiltyNumber ?? "LR-Direct",
+                    buyerEmail);
 
-                    _logger.LogInformation("✅ [Farmer WhatsApp] Produce Dispatched alert sent to Buyer {Phone}. Success={Success}, MsgId={MsgId}, Err={Err}", 
-                        buyerPhone, res.Success, res.MessageId, res.ErrorMessage);
-                }
-                else
-                {
-                    _logger.LogWarning("⚠️ [Farmer WhatsApp] Buyer {BuyerId} has no phone number. Skipping Produce Dispatched WhatsApp alert.", order.CustomerId);
-                }
+                _logger.LogInformation("✅ [Farmer Notification] Produce Dispatched alert sent to Buyer {Email}. Success={Success}", 
+                    buyerEmail, res.Success);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "❌ [Farmer WhatsApp] Failed to send Produce Dispatched WhatsApp alert for Order #{OrderId}", orderId);
+                _logger.LogError(ex, "❌ [Farmer Notification] Failed to send Produce Dispatched alert for Order #{OrderId}", orderId);
+            }
+        }
+
+        private async Task TriggerEscrowPayoutReleasedEmailAlertAsync(int orderId)
+        {
+            try
+            {
+                _logger.LogInformation("🚀 [Escrow Notification] Processing Escrow Payout Released email alert for Order #{OrderId}", orderId);
+
+                var order = await _context.Orders
+                    .Include(o => o.OrderItems)
+                        .ThenInclude(oi => oi.Product)
+                    .Include(o => o.Payment)
+                    .FirstOrDefaultAsync(o => o.Id == orderId);
+
+                if (order == null) return;
+
+                // Resolve buyer
+                ApplicationUser? buyerUser = null;
+                if (!string.IsNullOrEmpty(order.CustomerId))
+                {
+                    buyerUser = await _userManager.FindByIdAsync(order.CustomerId) ?? await _userManager.FindByNameAsync(order.CustomerId);
+                }
+                var buyerName = $"{buyerUser?.FirstName} {buyerUser?.LastName}".Trim();
+                if (string.IsNullOrEmpty(buyerName)) buyerName = "Customer";
+
+                // Resolve farmer profile
+                var firstProd = order.OrderItems.FirstOrDefault()?.Product;
+                var farmerId = firstProd?.FarmerId;
+                ApplicationUser? farmerUser = null;
+                if (!string.IsNullOrEmpty(farmerId))
+                {
+                    farmerUser = await _userManager.FindByIdAsync(farmerId) ?? await _userManager.FindByNameAsync(farmerId);
+                }
+                if (farmerUser == null && User != null)
+                {
+                    farmerUser = await _userManager.GetUserAsync(User);
+                }
+
+                var farmerName = $"{farmerUser?.FirstName} {farmerUser?.LastName}".Trim();
+                if (string.IsNullOrEmpty(farmerName)) farmerName = "Farmer";
+                var farmerPhone = farmerUser?.PhoneNumber ?? "";
+                var farmerEmail = farmerUser?.Email ?? "";
+
+                // Calculate Net Farmer Earnings
+                decimal farmerEarnings = order.TotalAmount - order.PlatformFee;
+                if (farmerEarnings <= 0 && order.TotalAmount > 0) farmerEarnings = order.TotalAmount;
+
+                var res = await _emailNotificationService.SendEscrowPayoutReleasedNotificationToFarmerAsync(
+                    order,
+                    farmerPhone,
+                    farmerName,
+                    farmerEarnings,
+                    buyerName,
+                    farmerEmail);
+
+                _logger.LogInformation("✅ [Escrow Notification] Escrow Payout Released email sent to Farmer {Email}. Success={Success}", 
+                    farmerEmail, res.Success);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "❌ [Escrow Notification] Failed to send Escrow Payout Released email for Order #{OrderId}", orderId);
             }
         }
 
